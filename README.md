@@ -110,6 +110,12 @@ in place and recapture. Migration refuses a manifest with mixed checkout
 provenance, orphaned pictures, a PNG digest mismatch or a destination that
 already exists.
 
-If a capture process is forcibly stopped, remove the target's
-`.capture-lock` directory after verifying that all capture processes for
-that target have stopped.
+If a capture process is forcibly stopped, verify that all capture processes
+for the target have stopped. Then use the original checkout and picture
+directory to recover any interrupted publication and clear its lock.
+
+```sh
+node cli.mjs recover /path/to/project --out /path/to/pictures --confirm-capture-stopped
+```
+
+For extension captures, add `--project <workspace-id>`.

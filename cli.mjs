@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { validateAppmap } from "./lib/appmap.mjs";
 import { parseFilter } from "./lib/registry.mjs";
 import { migrateLegacy } from "./lib/targets.mjs";
-import { run } from "./lib/runner.mjs";
+import { recoverCapture, run } from "./lib/runner.mjs";
 import { killAll } from "./lib/world.mjs";
 
 process.once("SIGINT", () => process.exit(130));
@@ -30,8 +30,8 @@ async function main(argv) {
     console.log(err ? `invalid: ${err}` : "valid");
     return err ? 1 : 0;
   }
-  if (!["run", "migrate"].includes(cmd) || !target) {
-    console.error("usage: node cli.mjs run <project> [--out <folder>] [--data <folder>] [--workers n] [--id …] [--area …] [--kind …] [--state …] [--theme …]\n       node cli.mjs migrate <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-legacy-owner\n       node cli.mjs validate <appmap.json>");
+  if (!["run", "migrate", "recover"].includes(cmd) || !target) {
+    console.error("usage: node cli.mjs run <project> [--out <folder>] [--data <folder>] [--workers n] [--id …] [--area …] [--kind …] [--state …] [--theme …]\n       node cli.mjs migrate <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-legacy-owner\n       node cli.mjs recover <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-capture-stopped\n       node cli.mjs validate <appmap.json>");
     return 2;
   }
   const projectDir = resolve(target);
@@ -41,6 +41,11 @@ async function main(argv) {
   if (cmd === "migrate") {
     const confirmLegacyOwner = argv.includes("--confirm-legacy-owner");
     console.log(migrateLegacy({ projectDir, project, picturesRoot, confirmLegacyOwner }));
+    return 0;
+  }
+  if (cmd === "recover") {
+    const confirmCaptureStopped = argv.includes("--confirm-capture-stopped");
+    console.log(recoverCapture({ projectDir, project, picturesRoot, confirmCaptureStopped }));
     return 0;
   }
   const filter = parseFilter({ id: flag(argv, "id"), area: flag(argv, "area"), kind: flag(argv, "kind"), state: flag(argv, "state"), theme: flag(argv, "theme") });
