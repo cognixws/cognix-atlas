@@ -197,7 +197,7 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   const config = {
     v: 1,
     surfaces: [
-      { id: "failed", title: "Failed", route: "#/fail", states: ["empty"] },
+      { id: "failed", title: "Failed", route: "#/fail", states: ["empty", "empty"] },
       { id: "broken", title: "Broken", route: "#/broken", states: ["empty"], broken: { empty: "broken" } },
       { id: "owed", title: "Owed", states: ["empty"], owed: "no scene" },
       { id: "other", title: "Other", area: "other", kind: "route", route: "#/other", states: ["empty"] },
