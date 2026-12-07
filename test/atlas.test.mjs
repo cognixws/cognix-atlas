@@ -144,6 +144,11 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.throws(() => migrateLegacy(opts), /another checkout/);
   writeFileSync(manifest, JSON.stringify({ shots: { [file]: { branch: "a/b", sha256 } } }));
   mkdirSync(join(legacy, "shots"));
+  const nestedPictures = join(legacy, "shots", "archive");
+  mkdirSync(nestedPictures);
+  writeFileSync(join(nestedPictures, file), bytes);
+  assert.throws(() => migrateLegacy(opts), /nested picture directories/);
+  rmSync(nestedPictures, { recursive: true });
   const orphan = join(legacy, "shots", "orphan.empty.light.png");
   writeFileSync(orphan, bytes);
   assert.throws(() => migrateLegacy(opts), /without checkout provenance/);
@@ -160,10 +165,12 @@ test("branch and project identities have separate folders; confirmed migration p
   mkdirSync(join(legacy, "appmap"));
   writeFileSync(join(legacy, "thumbs", "page.empty.light.webp"), "unverified thumbnail");
   writeFileSync(join(legacy, "appmap", "thumbs.json"), "{}");
+  writeFileSync(join(legacy, "runs.jsonl"), JSON.stringify({branch: "a-b"}) + "\n");
   assert.equal(migrateLegacy(opts), nested);
   assert.equal(readFileSync(join(nested, "shots", file), "utf8"), bytes);
   assert.ok(!existsSync(join(nested, "thumbs")));
   assert.ok(!existsSync(join(nested, "appmap")));
+  assert.ok(!existsSync(join(nested, "runs.jsonl")));
   assert.ok(existsSync(join(nested, "manifest.json")));
   assert.ok(!existsSync(legacy));
   assert.throws(() => migrateLegacy(opts), /already exists/);
