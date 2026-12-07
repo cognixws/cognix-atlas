@@ -5,7 +5,8 @@
 import http from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import https from "node:https";
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateAppmap } from "./lib/appmap.mjs";
 import { parseFilter } from "./lib/registry.mjs";
@@ -94,17 +95,21 @@ async function pump() {
 }
 
 const SHOT = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*\.(?:light|dark)\.(png|webp)$/;
-const CHUNK = 750 * 1024;
+const CHUNK = 576_000; // 750 KiB after base64 encoding
 const SNAPSHOT_TTL = 60_000;
-const SNAPSHOT_BUDGET = 64 * 1024 * 1024;
 const snapshots = new Map();
-let snapshotBytes = 0;
+let snapshotDir;
+process.on("exit", () => {
+  for (const id of snapshots.keys()) dropSnapshot(id);
+  if (snapshotDir) rmSync(snapshotDir, { recursive: true, force: true });
+});
 
 function dropSnapshot(id) {
   const snapshot = snapshots.get(id);
   if (!snapshot) return;
   clearTimeout(snapshot.timer);
-  snapshotBytes -= snapshot.bytes.length;
+  closeSync(snapshot.fd);
+  rmSync(snapshot.path, { force: true });
   snapshots.delete(id);
 }
 
@@ -164,36 +169,55 @@ const server = http.createServer(async (req, res) => {
       if (!Number.isSafeInteger(chunk) || chunk < 0) return send(res, 400, { error: "invalid picture chunk" });
       const isThumb = url.pathname === "/thumb";
       let id = isThumb ? null : q.get("snapshot");
-      let bytes;
+      let snapshot = snapshots.get(id);
       if (!isThumb && (chunk > 0 || id)) {
-        const snapshot = snapshots.get(id);
         if (!snapshot || snapshot.workspace !== wsId || snapshot.file !== file) {
           return send(res, 404, { error: "picture download expired, open it again" });
         }
-        bytes = snapshot.bytes;
       } else {
         const target = targetFor({ projectDir: ws.path, project: ws.id, picturesRoot: await picturesRoot() });
         const path = join(target, isThumb ? "thumbs" : "shots", file);
-        try { bytes = readFileSync(path).toString("base64"); } catch (e) {
+        if (isThumb) {
+          let bytes;
+          try { bytes = readFileSync(path); } catch (e) {
+            if (e.code !== "ENOENT") throw e;
+            return send(res, 404, { error: "no such picture yet" });
+          }
+          const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+          if (chunk >= chunks) return send(res, 400, { error: "invalid picture chunk" });
+          return send(res, 200, { data: bytes.subarray(chunk * CHUNK, (chunk + 1) * CHUNK).toString("base64"), chunk, chunks });
+        }
+        if (snapshots.size >= 64) return send(res, 503, { error: "too many picture downloads, try again shortly" });
+        snapshotDir ??= mkdtempSync(join(tmpdir(), "atlas-downloads-"));
+        id = randomUUID();
+        const copy = join(snapshotDir, id);
+        let fd;
+        try {
+          copyFileSync(path, copy);
+          fd = openSync(copy, "r");
+          const size = fstatSync(fd).size;
+          const timer = setTimeout(() => dropSnapshot(id), SNAPSHOT_TTL).unref();
+          snapshot = { workspace: wsId, file, path: copy, fd, size, timer };
+          snapshots.set(id, snapshot);
+        } catch (e) {
+          if (fd !== undefined) closeSync(fd);
+          rmSync(copy, { force: true });
           if (e.code !== "ENOENT") throw e;
           return send(res, 404, { error: "no such picture yet" });
         }
-        if (!isThumb && bytes.length > CHUNK) {
-          if (bytes.length > SNAPSHOT_BUDGET) return send(res, 413, { error: "picture is too large to download" });
-          if (bytes.length + snapshotBytes > SNAPSHOT_BUDGET || snapshots.size >= 64) {
-            return send(res, 503, { error: "too many picture downloads, try again shortly" });
-          }
-          id = randomUUID();
-          const timer = setTimeout(() => dropSnapshot(id), SNAPSHOT_TTL).unref();
-          snapshots.set(id, { bytes, workspace: wsId, file, timer });
-          snapshotBytes += bytes.length;
-        }
       }
-      // The relay carries 1 MiB as text.
-      const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+      const chunks = Math.max(1, Math.ceil(snapshot.size / CHUNK));
       if (chunk >= chunks) return send(res, 400, { error: "invalid picture chunk" });
-      if (id && chunk === chunks - 1) dropSnapshot(id);
-      return send(res, 200, { data: bytes.slice(chunk * CHUNK, (chunk + 1) * CHUNK), chunk, chunks, snapshot: id || undefined });
+      const offset = chunk * CHUNK;
+      const bytes = Buffer.alloc(Math.min(CHUNK, snapshot.size - offset));
+      for (let received = 0; received < bytes.length;) {
+        const n = readSync(snapshot.fd, bytes, received, bytes.length - received, offset + received);
+        if (n === 0) throw new Error("picture snapshot is incomplete");
+        received += n;
+      }
+      if (chunk === chunks - 1) dropSnapshot(id);
+      else snapshot.timer.refresh();
+      return send(res, 200, { data: bytes.toString("base64"), chunk, chunks, snapshot: chunks > 1 ? id : undefined });
     }
     return send(res, 404, { error: "unknown route" });
   } catch (e) {

@@ -74,7 +74,7 @@
     <button class="pc-button" type="button" id="lb-x">Close</button>
   </div>
   <img id="lb-img" alt="">
-  <p class="note" id="lb-note" hidden></p>
+  <p class="note" id="lb-note" role="status" hidden></p>
 </dialog>
 <script>
 (async () => {
@@ -270,15 +270,29 @@
 
   // The lightbox flips one screen between its states.
   const lb = $("lb");
-  let cur = null;
+  let cur = null, view = 0;
   async function show(st) {
+    const request = ++view;
     const file = name(cur.id, st, theme);
     for (const b of lb.querySelectorAll("[data-st]")) b.setAttribute("aria-pressed", b.dataset.st === st ? "true" : "false");
     const img = $("lb-img"); img.alt = `${cur.title}, ${label(st).toLowerCase()}, ${theme}`;
-    img.src = await thumbUrl(file);
-    $("lb-note").hidden = source !== "artifact";
-    $("lb-note").textContent = "The map keeps thumbnails; the full picture is in the workspace's Atlas.";
-    if (source === "workspace") { try { img.src = await fullUrl(file); } catch { /* the thumbnail stays */ } }
+    img.removeAttribute("src");
+    const note = $("lb-note");
+    note.hidden = source !== "artifact";
+    note.textContent = "The map keeps thumbnails; the full picture is in the workspace's Atlas.";
+    const thumb = await thumbUrl(file).catch(() => "");
+    if (request !== view || !lb.open) return;
+    if (thumb) img.src = thumb;
+    if (source === "workspace") {
+      try {
+        const full = await fullUrl(file);
+        if (request === view && lb.open) img.src = full;
+      } catch (e) {
+        if (request !== view || !lb.open) return;
+        note.textContent = e.message;
+        note.hidden = false;
+      }
+    }
   }
   function openLb(s, st) {
     cur = s;
