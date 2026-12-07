@@ -107,6 +107,13 @@ test("branch and project identities have separate folders; confirmed migration p
   writeFileSync(manifest, JSON.stringify({ shots: { one: { branch: "a-b" } } }));
   assert.throws(() => migrateLegacy(opts), /another checkout/);
   writeFileSync(manifest, JSON.stringify({ shots: { one: { branch: "a/b" } } }));
+  mkdirSync(join(legacy, "shots"));
+  const orphan = join(legacy, "shots", "orphan.empty.light.png");
+  writeFileSync(orphan, "legacy bytes");
+  assert.throws(() => migrateLegacy(opts), /without checkout provenance/);
+  assert.ok(existsSync(orphan));
+  assert.ok(!existsSync(nested));
+  rmSync(orphan);
   assert.equal(migrateLegacy(opts), nested);
   assert.ok(existsSync(join(nested, "manifest.json")));
   assert.ok(!existsSync(legacy));

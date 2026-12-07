@@ -106,7 +106,7 @@ the pictures directory and project ID. Repeat for each checkout to migrate.
 Run migration while capture is idle. Legacy paths can be shared by several
 workspace IDs or branches. If ownership is uncertain, leave the old folder
 in place and recapture. Migration refuses a manifest with mixed checkout
-provenance or a destination that already exists.
+provenance, orphaned pictures or a destination that already exists.
 
 If a capture process is forcibly stopped, remove the target's
 `.capture-lock` directory after verifying that all capture processes for
