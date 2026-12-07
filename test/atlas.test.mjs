@@ -92,6 +92,16 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.throws(() => migrateLegacy({ ...opts, confirmLegacyOwner: undefined }), /verify ownership/);
   assert.ok(existsSync(unborn));
   assert.ok(!existsSync(main));
+  const outside = join(dir, "outside");
+  mkdirSync(outside);
+  for (const [link, destination] of [["appmap", outside], ["shots", join(outside, "missing")]]) {
+    const path = join(unborn, link);
+    symlinkSync(destination, path, "junction");
+    assert.throws(() => migrateLegacy(opts), /regular files and directories/);
+    assert.ok(existsSync(unborn));
+    assert.ok(!existsSync(main));
+    rmSync(path);
+  }
   assert.equal(migrateLegacy(opts), main);
   git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "seed");
   assert.equal(main, targetFor(opts));
