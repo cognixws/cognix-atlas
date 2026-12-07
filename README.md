@@ -108,7 +108,8 @@ Run migration while capture is idle. Legacy paths can be shared by several
 workspace IDs or branches. If ownership is uncertain, leave the old folder
 in place and recapture. Migration refuses a manifest with mixed checkout
 provenance, orphaned pictures, a PNG digest mismatch or a destination that
-already exists.
+already exists. The next capture rebuilds thumbnails and the app map from
+verified PNGs. Capture all surfaces to rebuild the complete gallery.
 
 If a capture process is forcibly stopped, verify that all capture processes
 for the target have stopped. Then use the original checkout and picture

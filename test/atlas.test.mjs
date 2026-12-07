@@ -156,7 +156,14 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.throws(() => migrateLegacy(opts), /does not match its recorded digest/);
   assert.ok(!existsSync(nested));
   writeFileSync(picture, bytes);
+  mkdirSync(join(legacy, "thumbs"));
+  mkdirSync(join(legacy, "appmap"));
+  writeFileSync(join(legacy, "thumbs", "page.empty.light.webp"), "unverified thumbnail");
+  writeFileSync(join(legacy, "appmap", "thumbs.json"), "{}");
   assert.equal(migrateLegacy(opts), nested);
+  assert.equal(readFileSync(join(nested, "shots", file), "utf8"), bytes);
+  assert.ok(!existsSync(join(nested, "thumbs")));
+  assert.ok(!existsSync(join(nested, "appmap")));
   assert.ok(existsSync(join(nested, "manifest.json")));
   assert.ok(!existsSync(legacy));
   assert.throws(() => migrateLegacy(opts), /already exists/);
