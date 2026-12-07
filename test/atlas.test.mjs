@@ -162,6 +162,9 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
     writeFileSync(join(target, "thumbs", file.replace(".png", ".webp")), "");
   }
   const manifest = join(target, "manifest.json");
+  shots["broken.empty.dark.png"] = { surface: "broken", state: "empty", theme: "dark" };
+  writeFileSync(join(target, "shots", "broken.empty.dark.png"), "");
+  writeFileSync(join(target, "thumbs", "broken.empty.dark.webp"), "");
   writeFileSync(manifest, JSON.stringify({ shots }));
   const result = await run(opts);
   assert.deepEqual(result.failed.map((entry) => entry.surface), ["failed"]);
@@ -173,7 +176,9 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   assert.deepEqual(readdirSync(join(target, "shots")).sort(), remainingShots);
   assert.deepEqual(readdirSync(join(target, "thumbs")).sort(), remainingThumbs);
   writeFileSync(manifest, "{");
-  await assert.rejects(run(opts), /manifest.json is unreadable/);
+  await assert.rejects(run(opts), /manifest.json is missing or unreadable/);
+  rmSync(manifest);
+  await assert.rejects(run(opts), /manifest.json is missing or unreadable/);
   assert.deepEqual(readdirSync(join(target, "shots")).sort(), remainingShots);
   assert.deepEqual(readdirSync(join(target, "thumbs")).sort(), remainingThumbs);
   writeFileSync(manifest, JSON.stringify({ shots: { "other.empty.light.png": shots["other.empty.light.png"] } }));
