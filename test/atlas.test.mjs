@@ -149,6 +149,10 @@ test("branch and project identities have separate folders; confirmed migration p
   writeFileSync(join(nestedPictures, file), bytes);
   assert.throws(() => migrateLegacy(opts), /nested picture directories/);
   rmSync(nestedPictures, { recursive: true });
+  const wrongType = join(legacy, "shots", "page.empty.light.webp");
+  writeFileSync(wrongType, bytes);
+  assert.throws(() => migrateLegacy(opts), /unexpected picture file type/);
+  rmSync(wrongType);
   const orphan = join(legacy, "shots", "orphan.empty.light.png");
   writeFileSync(orphan, bytes);
   assert.throws(() => migrateLegacy(opts), /without checkout provenance/);
@@ -259,10 +263,18 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   writeFileSync(join(projectDir, "atlas.json"), JSON.stringify(config));
   await run({ ...opts, filter: parseFilter({ area: "other" }) });
   assert.deepEqual(readdirSync(join(target, "shots")), ["orphan.empty.light.png"]);
+  const nestedShots = join(target, "shots", "archive");
+  const nestedThumbs = join(target, "thumbs", "archive");
+  mkdirSync(nestedShots);
+  mkdirSync(nestedThumbs);
+  writeFileSync(join(nestedShots, "old.empty.light.png"), "");
+  writeFileSync(join(nestedThumbs, "old.empty.light.webp"), "");
   await run({ ...opts, filter: parseFilter() });
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), []);
-  assert.deepEqual(readdirSync(join(target, "shots")), []);
-  assert.deepEqual(readdirSync(join(target, "thumbs")), []);
+  assert.deepEqual(readdirSync(join(target, "shots")), ["archive"]);
+  assert.deepEqual(readdirSync(join(target, "thumbs")), ["archive"]);
+  assert.deepEqual(readdirSync(nestedShots), []);
+  assert.deepEqual(readdirSync(nestedThumbs), []);
 });
 
 test("relay serves concurrent downloads from separate snapshots after a rewrite", async (t) => {

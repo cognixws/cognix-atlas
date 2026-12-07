@@ -164,11 +164,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && (url.pathname === "/thumb" || url.pathname === "/shot")) {
       const file = q.get("file") || "";
-      if (!SHOT.test(file)) return send(res, 400, { error: "not a picture name" });
+      const isThumb = url.pathname === "/thumb";
+      if (!SHOT.test(file) || !file.endsWith(isThumb ? ".webp" : ".png")) {
+        return send(res, 400, { error: "not a picture name" });
+      }
       const ws = await workspace(wsId);
       const chunk = Number(q.get("chunk") || 0);
       if (!Number.isSafeInteger(chunk) || chunk < 0) return send(res, 400, { error: "invalid picture chunk" });
-      const isThumb = url.pathname === "/thumb";
       let id = isThumb ? null : q.get("snapshot");
       let snapshot = snapshots.get(id);
       if (!isThumb && (chunk > 0 || id)) {
