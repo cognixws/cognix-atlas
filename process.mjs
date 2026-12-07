@@ -111,7 +111,6 @@ function dropSnapshot(id) {
   clearTimeout(snapshot.timer);
   snapshotBytes -= snapshot.size;
   closeSync(snapshot.fd);
-  rmSync(snapshot.path, { force: true });
   snapshots.delete(id);
 }
 
@@ -205,6 +204,8 @@ const server = http.createServer(async (req, res) => {
             return send(res, 503, { error: "insufficient temporary space for this picture download" });
           }
           fd = openSync(copy, "wx+");
+          // An open, unlinked copy releases its storage even if the relay is killed.
+          rmSync(copy);
           const buffer = Buffer.alloc(Math.min(size, 1024 * 1024));
           for (let remaining = size; remaining > 0;) {
             const n = readSync(source, buffer, 0, Math.min(buffer.length, remaining), null);
@@ -213,7 +214,7 @@ const server = http.createServer(async (req, res) => {
             remaining -= n;
           }
           const timer = setTimeout(() => dropSnapshot(id), SNAPSHOT_TTL).unref();
-          snapshot = { workspace: wsId, file, path: copy, fd, size, timer };
+          snapshot = { workspace: wsId, file, fd, size, timer };
           snapshots.set(id, snapshot);
           snapshotBytes += size;
         } catch (e) {
