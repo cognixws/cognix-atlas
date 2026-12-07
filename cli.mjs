@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { validateAppmap } from "./lib/appmap.mjs";
 import { parseFilter } from "./lib/registry.mjs";
 import { migrateLegacy } from "./lib/targets.mjs";
@@ -31,7 +32,7 @@ async function main(argv) {
     return err ? 1 : 0;
   }
   if (!["run", "migrate", "recover"].includes(cmd) || !target) {
-    console.error("usage: node cli.mjs run <project> [--out <folder>] [--data <folder>] [--workers n] [--id …] [--area …] [--kind …] [--state …] [--theme …]\n       node cli.mjs migrate <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-legacy-owner\n       node cli.mjs recover <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-capture-stopped\n       node cli.mjs validate <appmap.json>");
+    console.error("usage: node cli.mjs run <project> [--out <folder>] [--data <folder>] [--workers n] [--id …] [--area …] [--kind …] [--state …] [--theme …] [--capture-guard <module>]\n       node cli.mjs migrate <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-legacy-owner\n       node cli.mjs recover <project> [--out <folder>] [--data <folder>] [--project <id>] --confirm-capture-stopped\n       node cli.mjs validate <appmap.json>");
     return 2;
   }
   const projectDir = resolve(target);
@@ -49,7 +50,14 @@ async function main(argv) {
     return 0;
   }
   const filter = parseFilter({ id: flag(argv, "id"), area: flag(argv, "area"), kind: flag(argv, "kind"), state: flag(argv, "state"), theme: flag(argv, "theme") });
-  const r = await run({ projectDir, project, picturesRoot, dataDir, filter, workers: Number(flag(argv, "workers")) || undefined, log: (m) => console.log(`atlas: ${m}`) });
+  let prepareGuard;
+  if (argv.includes("--capture-guard")) {
+    const guardPath = flag(argv, "capture-guard");
+    if (!guardPath || guardPath.startsWith("--")) throw new Error("--capture-guard needs a local module path");
+    ({ prepareGuard } = await import(pathToFileURL(resolve(guardPath)).href));
+    if (typeof prepareGuard !== "function") throw new Error("capture guard module must export prepareGuard");
+  }
+  const r = await run({ projectDir, project, picturesRoot, dataDir, filter, prepareGuard, workers: Number(flag(argv, "workers")) || undefined, log: (m) => console.log(`atlas: ${m}`) });
   console.log(`atlas: ${r.written.length} written, ${r.kept} unchanged, ${r.failed.length} failed, ${r.broken.length} broken and ${r.owed.length} owed in ${r.seconds} s`);
   console.log(`atlas: ${r.target}`);
   return r.failed.length ? 1 : 0;

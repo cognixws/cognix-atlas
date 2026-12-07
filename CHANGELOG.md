@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Allow a trusted standalone CLI guard to refuse a capture before or after the shutter.
+
 ## 0.1.2
 
 - Prune stale failed, broken and owed captures and remove orphaned pictures and thumbnails.
