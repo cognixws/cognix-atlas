@@ -113,6 +113,14 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.throws(() => migrateLegacy(opts), /already exists/);
   git("checkout", "--detach");
   assert.notEqual(targetFor(opts), nested);
+  const originalPath = process.env.PATH;
+  try {
+    process.env.PATH = "";
+    assert.throws(() => targetFor(opts), /Git could not identify this checkout/);
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  }
   assert.equal(fillCommand("serve {port} {tmp}/x {world}", { port: 9, tmp: "/t", world: "empty" }), "serve 9 '/t'/x 'empty'");
   assert.equal(fillCommand("cd {project}", { project: "/a b/$(x)'y" }), "cd '/a b/$(x)'\\''y'");
 });

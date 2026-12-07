@@ -12,6 +12,11 @@ import { validateAppmap } from "./lib/appmap.mjs";
 import { parseFilter } from "./lib/registry.mjs";
 import { migrateLegacy } from "./lib/targets.mjs";
 import { run } from "./lib/runner.mjs";
+import { killAll } from "./lib/world.mjs";
+
+process.once("SIGINT", () => process.exit(130));
+process.once("SIGTERM", () => process.exit(143));
+process.on("exit", killAll);
 
 function flag(argv, name) {
   const i = argv.indexOf("--" + name);

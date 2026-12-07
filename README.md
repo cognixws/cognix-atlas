@@ -108,6 +108,6 @@ workspace IDs or branches. If ownership is uncertain, leave the old folder
 in place and recapture. Migration refuses a manifest with mixed checkout
 provenance or a destination that already exists.
 
-If a capture process is forcibly stopped, remove the target's empty
+If a capture process is forcibly stopped, remove the target's
 `.capture-lock` directory after verifying that all capture processes for
 that target have stopped.
