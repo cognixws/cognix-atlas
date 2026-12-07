@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
@@ -100,8 +100,17 @@ test("branch and project identities have separate folders; confirmed migration p
     assert.throws(() => migrateLegacy(opts), /regular files and directories/);
     assert.ok(existsSync(unborn));
     assert.ok(!existsSync(main));
-    rmSync(path);
+    unlinkSync(path);
   }
+  mkdirSync(join(unborn, "appmap"));
+  const outsideMap = join(outside, "appmap.json");
+  const migratedMap = join(unborn, "appmap", "appmap.json");
+  writeFileSync(outsideMap, "original");
+  linkSync(outsideMap, migratedMap);
+  assert.throws(() => migrateLegacy(opts), /without links/);
+  assert.equal(readFileSync(outsideMap, "utf8"), "original");
+  assert.ok(!existsSync(main));
+  rmSync(migratedMap);
   assert.equal(migrateLegacy(opts), main);
   git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "seed");
   assert.equal(main, targetFor(opts));
