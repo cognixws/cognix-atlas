@@ -89,3 +89,25 @@ npm test
 ```
 
 Roadmap: [BACKLOG.md](BACKLOG.md). License: Apache-2.0.
+
+### Moving pictures from 0.1.1
+
+Atlas 0.1.2 stores pictures under `.atlas-v2` within the configured pictures
+directory. Before the first capture into a new target, verify that the old
+folder belongs to that project and checkout, then run:
+
+```sh
+node cli.mjs migrate /path/to/project --out /path/to/pictures --confirm-legacy-owner
+```
+
+For extension captures, add `--project <workspace-id>` and use the extension's
+pictures directory. For CLI captures, supply the same options used to select
+the pictures directory and project ID. Repeat for each checkout to migrate.
+Run migration while capture is idle. Legacy paths can be shared by several
+workspace IDs or branches. If ownership is uncertain, leave the old folder
+in place and recapture. Migration refuses a manifest with mixed checkout
+provenance or a destination that already exists.
+
+If a capture process is forcibly stopped, remove the target's empty
+`.capture-lock` directory after verifying that all capture processes for
+that target have stopped.

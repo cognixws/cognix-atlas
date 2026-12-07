@@ -115,10 +115,10 @@
 
   async function fullUrl(file) {
     if (source === "artifact") return "";
-    let b64 = "", chunk = 0, chunks = 1;
+    let b64 = "", chunk = 0, chunks = 1, snapshot = "";
     while (chunk < chunks) {
-      const r = await call(`/shot?workspace=${encodeURIComponent(ws.id)}&file=${encodeURIComponent(file)}&chunk=${chunk}`);
-      b64 += r.data; chunks = r.chunks; chunk++;
+      const r = await call(`/shot?workspace=${encodeURIComponent(ws.id)}&file=${encodeURIComponent(file)}&chunk=${chunk}&snapshot=${encodeURIComponent(snapshot)}`);
+      b64 += r.data; chunks = r.chunks; snapshot = r.snapshot || ""; chunk++;
     }
     return "data:image/png;base64," + b64;
   }

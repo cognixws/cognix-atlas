@@ -1,12 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAppmap, validateAppmap } from "../lib/appmap.mjs";
 import { adapter, builtInRewrites, configErrors, DEFAULT_STATES, statesOf } from "../lib/config.mjs";
 import { jobs, parseFilter, sceneFor, shotName, surfaceErrors } from "../lib/registry.mjs";
-import { projectKey, targetDir } from "../lib/runner.mjs";
+import { run } from "../lib/runner.mjs";
+import { locate, migrateLegacy, targetFor } from "../lib/targets.mjs";
 import { clockShift, fill, pick, shiftTimes } from "../lib/scene.mjs";
 import { fillCommand } from "../lib/world.mjs";
 
@@ -67,15 +73,139 @@ test("jobs expand states into worlds and themes; owed and broken are listed", ()
   assert.equal(shotName("inbox", "empty", "dark"), "inbox.empty.dark.png");
 });
 
-test("a run writes beside main, never over it", () => {
-  assert.equal(targetDir("/p", "kepler", "main"), "/p/kepler/main");
-  assert.equal(targetDir("/p", "kepler", "feat/x"), "/p/kepler/branches/feat-x");
-  assert.equal(targetDir("/p", "kepler", "HEAD", "0123456789ab"), "/p/kepler/branches/detached-012345678");
-  assert.equal(projectKey("My App!"), "my-app");
+function temp(t) {
+  const dir = mkdtempSync(join(tmpdir(), "atlas-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("branch and project identities have separate folders; confirmed migration preserves pictures", (t) => {
+  const dir = temp(t);
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
+  git("init", "-b", "main");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "seed");
+  const opts = { projectDir: dir, project: "My App!", picturesRoot: join(dir, "pictures") };
+  const main = targetFor(opts);
+  assert.notEqual(main, targetFor({ ...opts, project: "my-app" }));
+  git("switch", "-c", "master");
+  assert.notEqual(main, targetFor(opts));
+  git("switch", "-c", "a-b");
+  const flat = locate(opts);
+  git("switch", "-c", "a/b");
+  const nested = locate(opts);
+  assert.equal(flat.legacy, nested.legacy);
+  assert.notEqual(flat.target, nested.target);
+  mkdirSync(nested.legacy, { recursive: true });
+  const manifest = join(nested.legacy, "manifest.json");
+  writeFileSync(manifest, JSON.stringify({ shots: { one: { branch: "a-b" } } }));
+  assert.throws(() => migrateLegacy(opts), /another checkout/);
+  writeFileSync(manifest, JSON.stringify({ shots: { one: { branch: "a/b" } } }));
+  assert.equal(migrateLegacy(opts), nested.target);
+  assert.ok(existsSync(join(nested.target, "manifest.json")));
+  assert.ok(!existsSync(nested.legacy));
+  assert.throws(() => migrateLegacy(opts), /already exists/);
+  git("checkout", "--detach");
+  assert.notEqual(targetFor(opts), nested.target);
   assert.equal(fillCommand("serve {port} {tmp}/x {world}", { port: 9, tmp: "/t", world: "empty" }), "serve 9 '/t'/x 'empty'");
-  // A folder name is a path for the shell, never code.
   assert.equal(fillCommand("cd {project}", { project: "/a b/$(x)'y" }), "cd '/a b/$(x)'\\''y'");
-  assert.equal(projectKey(".."), "project");
+});
+
+test("runs prune failed, broken and owed pictures, and disk orphans", async (t) => {
+  const dir = temp(t);
+  const dataDir = join(dir, "data");
+  const projectDir = join(dir, "project");
+  mkdirSync(projectDir);
+  // A stub browser lets the runner reach a failing world without downloading Chromium.
+  const runtime = join(dataDir, "runtime", "node_modules", "playwright-core");
+  mkdirSync(runtime, { recursive: true });
+  mkdirSync(join(dataDir, "browsers", "chromium_headless_shell-test"), { recursive: true });
+  writeFileSync(join(runtime, "package.json"), "{}");
+  writeFileSync(join(runtime, "index.js"), `exports.chromium = {launch: async () => ({
+    version: () => "test", close: async () => {}, newPage: async () => ({close: async () => {}})
+  })};`);
+  const config = {
+    v: 1,
+    surfaces: [
+      { id: "failed", title: "Failed", route: "#/fail", states: ["empty"] },
+      { id: "broken", title: "Broken", route: "#/broken", states: ["empty"], broken: { empty: "broken" } },
+      { id: "owed", title: "Owed", states: ["empty"], owed: "no scene" },
+      { id: "other", title: "Other", route: "#/other", states: ["empty"] },
+    ],
+    worlds: { empty: { command: "exit 1 # {port}" }, populated: { command: "exit 1 # {port}" } },
+    themes: ["light"],
+  };
+  writeFileSync(join(projectDir, "atlas.json"), JSON.stringify(config));
+  const opts = { projectDir, picturesRoot: join(dir, "pictures"), dataDir, filter: parseFilter({ id: "failed,broken,owed" }) };
+  const target = targetFor(opts);
+  const shots = {};
+  mkdirSync(join(target, "shots"), { recursive: true });
+  mkdirSync(join(target, "thumbs"), { recursive: true });
+  for (const id of ["failed", "broken", "owed", "other", "orphan"]) {
+    const file = shotName(id, "empty", "light");
+    if (id !== "orphan") shots[file] = { surface: id, state: "empty", theme: "light", branch: "HEAD" };
+    writeFileSync(join(target, "shots", file), "");
+    writeFileSync(join(target, "thumbs", file.replace(".png", ".webp")), "");
+  }
+  const manifest = join(target, "manifest.json");
+  writeFileSync(manifest, JSON.stringify({ shots }));
+  const result = await run(opts);
+  assert.deepEqual(result.failed.map((entry) => entry.surface), ["failed"]);
+  assert.deepEqual(result.broken.map((entry) => entry.surface), ["broken"]);
+  assert.deepEqual(result.owed.map((entry) => entry.surface), ["owed"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), ["other.empty.light.png"]);
+  assert.deepEqual(readdirSync(join(target, "shots")), ["other.empty.light.png"]);
+  assert.deepEqual(readdirSync(join(target, "thumbs")), ["other.empty.light.webp"]);
+  config.surfaces = config.surfaces.filter(({ id }) => id === "broken");
+  writeFileSync(join(projectDir, "atlas.json"), JSON.stringify(config));
+  await run({ ...opts, filter: parseFilter() });
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), []);
+  assert.deepEqual(readdirSync(join(target, "shots")), []);
+  assert.deepEqual(readdirSync(join(target, "thumbs")), []);
+});
+
+test("relay serves concurrent downloads from separate snapshots after a rewrite", async (t) => {
+  const dir = temp(t);
+  const host = http.createServer((req, res) => {
+    res.end(JSON.stringify(req.url.endsWith("workspaces")
+      ? [{ id: "one", path: dir }, { id: "two", path: dir }]
+      : {}));
+  }).listen(0, "127.0.0.1");
+  await once(host, "listening");
+  t.after(() => host.close());
+  const relaySecret = "test-relay";
+  const proc = spawn(process.execPath, [join(root, "process.mjs")], {
+    env: { ...process.env, PICODE_EXT_DATA: dir, PICODE_EXT_PORT: "0", PICODE_EXT_PROXY_SECRET: relaySecret, PICODE_URL: `http://127.0.0.1:${host.address().port}` },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  t.after(async () => {
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await once(proc, "exit");
+    }
+  });
+  const lines = createInterface({ input: proc.stderr });
+  const [line] = await once(lines, "line");
+  const port = line.match(/listening on (\d+)$/)[1];
+  const shots = join(targetFor({ projectDir: dir, project: "one", picturesRoot: join(dir, "pictures") }), "shots");
+  mkdirSync(shots, { recursive: true });
+  const file = "page.empty.light.png";
+  const path = join(shots, file);
+  const original = Buffer.alloc(800_000, 1);
+  const rewritten = Buffer.alloc(800_000, 2);
+  const get = (chunk, snapshot = "", workspace = "one") => fetch(`http://127.0.0.1:${port}/shot?workspace=${workspace}&file=${file}&chunk=${chunk}&snapshot=${snapshot}`, { headers: { "X-PiCode-Proxy-Secret": relaySecret } });
+  writeFileSync(path, original);
+  const first = await (await get(0)).json();
+  writeFileSync(path, rewritten);
+  const second = await (await get(0)).json();
+  assert.notEqual(first.snapshot, second.snapshot);
+  assert.equal((await get(1, first.snapshot, "two")).status, 404);
+  rmSync(path);
+  for (const [start, expected] of [[first, original], [second, rewritten]]) {
+    assert.equal(start.chunks, 2);
+    const end = await (await get(1, start.snapshot)).json();
+    assert.deepEqual(Buffer.from(start.data + end.data, "base64"), expected);
+    assert.equal((await get(1, start.snapshot)).status, 404);
+  }
 });
 
 test("appmap: built from a run, every capture names its provenance", () => {

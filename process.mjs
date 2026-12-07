@@ -3,13 +3,14 @@
 // an agent publishes. It answers only PiCode's relay (the proxy secret).
 
 import http from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import https from "node:https";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateAppmap } from "./lib/appmap.mjs";
 import { parseFilter } from "./lib/registry.mjs";
-import { gallery, projectKey, run, targetDir, targetFor } from "./lib/runner.mjs";
+import { gallery, run } from "./lib/runner.mjs";
+import { targetFor } from "./lib/targets.mjs";
 import { killAll } from "./lib/world.mjs";
 
 const env = process.env;
@@ -94,6 +95,18 @@ async function pump() {
 
 const SHOT = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*\.(?:light|dark)\.(png|webp)$/;
 const CHUNK = 750 * 1024;
+const SNAPSHOT_TTL = 60_000;
+const SNAPSHOT_BUDGET = 64 * 1024 * 1024;
+const snapshots = new Map();
+let snapshotBytes = 0;
+
+function dropSnapshot(id) {
+  const snapshot = snapshots.get(id);
+  if (!snapshot) return;
+  clearTimeout(snapshot.timer);
+  snapshotBytes -= snapshot.bytes.length;
+  snapshots.delete(id);
+}
 
 async function readBody(req) {
   const chunks = [];
@@ -147,14 +160,40 @@ const server = http.createServer(async (req, res) => {
       const file = q.get("file") || "";
       if (!SHOT.test(file)) return send(res, 400, { error: "not a picture name" });
       const ws = await workspace(wsId);
-      const target = targetFor({ projectDir: ws.path, project: ws.id, picturesRoot: await picturesRoot() });
-      const path = join(target, url.pathname === "/thumb" ? "thumbs" : "shots", file);
-      if (!existsSync(path)) return send(res, 404, { error: "no such picture yet" });
-      const bytes = readFileSync(path).toString("base64");
-      // The relay carries 1 MiB as text: a full picture comes in base64 chunks.
       const chunk = Number(q.get("chunk") || 0);
+      if (!Number.isSafeInteger(chunk) || chunk < 0) return send(res, 400, { error: "invalid picture chunk" });
+      const isThumb = url.pathname === "/thumb";
+      let id = isThumb ? null : q.get("snapshot");
+      let bytes;
+      if (!isThumb && (chunk > 0 || id)) {
+        const snapshot = snapshots.get(id);
+        if (!snapshot || snapshot.workspace !== wsId || snapshot.file !== file) {
+          return send(res, 404, { error: "picture download expired, open it again" });
+        }
+        bytes = snapshot.bytes;
+      } else {
+        const target = targetFor({ projectDir: ws.path, project: ws.id, picturesRoot: await picturesRoot() });
+        const path = join(target, isThumb ? "thumbs" : "shots", file);
+        try { bytes = readFileSync(path).toString("base64"); } catch (e) {
+          if (e.code !== "ENOENT") throw e;
+          return send(res, 404, { error: "no such picture yet" });
+        }
+        if (!isThumb && bytes.length > CHUNK) {
+          if (bytes.length > SNAPSHOT_BUDGET) return send(res, 413, { error: "picture is too large to download" });
+          if (bytes.length + snapshotBytes > SNAPSHOT_BUDGET || snapshots.size >= 64) {
+            return send(res, 503, { error: "too many picture downloads, try again shortly" });
+          }
+          id = randomUUID();
+          const timer = setTimeout(() => dropSnapshot(id), SNAPSHOT_TTL).unref();
+          snapshots.set(id, { bytes, workspace: wsId, file, timer });
+          snapshotBytes += bytes.length;
+        }
+      }
+      // The relay carries 1 MiB as text.
       const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
-      return send(res, 200, { data: bytes.slice(chunk * CHUNK, (chunk + 1) * CHUNK), chunk, chunks });
+      if (chunk >= chunks) return send(res, 400, { error: "invalid picture chunk" });
+      if (id && chunk === chunks - 1) dropSnapshot(id);
+      return send(res, 200, { data: bytes.slice(chunk * CHUNK, (chunk + 1) * CHUNK), chunk, chunks, snapshot: id || undefined });
     }
     return send(res, 404, { error: "unknown route" });
   } catch (e) {
@@ -163,4 +202,3 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(Number(env.PICODE_EXT_PORT || 0), "127.0.0.1", () => log(`listening on ${server.address().port}`));
-export { projectKey, targetDir };
