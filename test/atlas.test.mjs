@@ -147,7 +147,7 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
       { id: "other", title: "Other", route: "#/other", states: ["empty"] },
     ],
     worlds: { empty: { command: "exit 1 # {port}" }, populated: { command: "exit 1 # {port}" } },
-    themes: ["light"],
+    themes: ["light", "light"],
   };
   writeFileSync(join(projectDir, "atlas.json"), JSON.stringify(config));
   const opts = { projectDir, picturesRoot: join(dir, "pictures"), dataDir, filter: parseFilter({ id: "failed,broken,owed" }) };

@@ -5,7 +5,7 @@
 import http from "node:http";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import https from "node:https";
-import { closeSync, copyFileSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateAppmap } from "./lib/appmap.mjs";
@@ -99,6 +99,7 @@ const CHUNK = 576_000; // 750 KiB after base64 encoding
 const SNAPSHOT_TTL = 60_000;
 const snapshots = new Map();
 let snapshotDir;
+let snapshotBytes = 0;
 process.on("exit", () => {
   for (const id of snapshots.keys()) dropSnapshot(id);
   if (snapshotDir) rmSync(snapshotDir, { recursive: true, force: true });
@@ -108,6 +109,7 @@ function dropSnapshot(id) {
   const snapshot = snapshots.get(id);
   if (!snapshot) return;
   clearTimeout(snapshot.timer);
+  snapshotBytes -= snapshot.size;
   closeSync(snapshot.fd);
   rmSync(snapshot.path, { force: true });
   snapshots.delete(id);
@@ -191,19 +193,36 @@ const server = http.createServer(async (req, res) => {
         snapshotDir ??= mkdtempSync(join(tmpdir(), "atlas-downloads-"));
         id = randomUUID();
         const copy = join(snapshotDir, id);
+        let source;
         let fd;
         try {
-          copyFileSync(path, copy);
-          fd = openSync(copy, "r");
-          const size = fstatSync(fd).size;
+          source = openSync(path, "r");
+          const size = fstatSync(source).size;
+          const storage = statfsSync(snapshotDir);
+          const available = storage.bavail * storage.bsize;
+          // Keep half of the space that would be free without these downloads.
+          if (snapshotBytes + size > (available + snapshotBytes) / 2) {
+            return send(res, 503, { error: "insufficient temporary space for this picture download" });
+          }
+          fd = openSync(copy, "wx+");
+          const buffer = Buffer.alloc(Math.min(size, 1024 * 1024));
+          for (let remaining = size; remaining > 0;) {
+            const n = readSync(source, buffer, 0, Math.min(buffer.length, remaining), null);
+            if (n === 0) throw new Error("picture changed while copying");
+            writeFileSync(fd, buffer.subarray(0, n));
+            remaining -= n;
+          }
           const timer = setTimeout(() => dropSnapshot(id), SNAPSHOT_TTL).unref();
           snapshot = { workspace: wsId, file, path: copy, fd, size, timer };
           snapshots.set(id, snapshot);
+          snapshotBytes += size;
         } catch (e) {
           if (fd !== undefined) closeSync(fd);
           rmSync(copy, { force: true });
           if (e.code !== "ENOENT") throw e;
           return send(res, 404, { error: "no such picture yet" });
+        } finally {
+          if (source !== undefined) closeSync(source);
         }
       }
       const chunks = Math.max(1, Math.ceil(snapshot.size / CHUNK));
