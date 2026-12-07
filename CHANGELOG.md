@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Open Atlas from its workspace tab or an App map artifact. The Apps tile is removed.
+- Explain where to open Atlas when a workspace is needed.
+
 ## 0.1.2
 
 - Prune stale failed, broken and owed captures and remove orphaned pictures and thumbnails.

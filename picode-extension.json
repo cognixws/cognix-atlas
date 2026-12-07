@@ -1,8 +1,8 @@
 {
   "id": "atlas",
   "name": "Atlas",
-  "version": "0.1.2",
-  "apiVersion": 16,
+  "version": "0.1.3",
+  "apiVersion": 32,
   "publisher": "COGNIX[WS]",
   "icon": "ui/icon.svg",
   "description": "Photographs every screen of a workspace's web app, empty and with data, light and dark, the same way every time, as a gallery and an app map. The project's atlas.json says how to start it. The first run downloads a pinned headless Chromium (about 100 MB).",
@@ -16,7 +16,7 @@
   "process": {"command": "node", "args": ["${extensionDir}/process.mjs"]},
   "permissions": ["workspaces:read"],
   "activation": {"files": ["atlas.json"]},
-  "ui": {"pages": [{"id": "atlas", "title": "Atlas", "path": "ui/atlas.html"}]},
+  "ui": {"pages": [{"id": "atlas", "title": "Atlas", "path": "ui/atlas.html", "apps": false}]},
   "contributes": {
     "workspace": {"title": "Atlas", "page": "atlas"},
     "artifactKinds": [{"kind": "appmap", "title": "App map", "entry": "appmap.json", "page": "atlas"}]

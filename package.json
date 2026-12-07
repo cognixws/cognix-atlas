@@ -1,6 +1,6 @@
 {
   "name": "picode-atlas",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "COGNIX[WS] extension: a gallery and a map of every screen of a web app, empty and populated, light and dark.",
