@@ -144,7 +144,7 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
       { id: "failed", title: "Failed", route: "#/fail", states: ["empty"] },
       { id: "broken", title: "Broken", route: "#/broken", states: ["empty"], broken: { empty: "broken" } },
       { id: "owed", title: "Owed", states: ["empty"], owed: "no scene" },
-      { id: "other", title: "Other", route: "#/other", states: ["empty"] },
+      { id: "other", title: "Other", area: "other", kind: "route", route: "#/other", states: ["empty"] },
     ],
     worlds: { empty: { command: "exit 1 # {port}" }, populated: { command: "exit 1 # {port}" } },
     themes: ["light", "light"],
@@ -170,7 +170,10 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   assert.deepEqual(result.failed.map((entry) => entry.surface), ["failed"]);
   assert.deepEqual(result.broken.map((entry) => entry.surface), ["broken"]);
   assert.deepEqual(result.owed.map((entry) => entry.surface), ["owed"]);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), ["other.empty.light.png"]);
+  const remaining = JSON.parse(readFileSync(manifest)).shots;
+  assert.deepEqual(Object.keys(remaining), ["other.empty.light.png"]);
+  assert.equal(remaining["other.empty.light.png"].area, "other");
+  assert.equal(remaining["other.empty.light.png"].kind, "route");
   const remainingShots = ["orphan.empty.light.png", "other.empty.light.png"];
   const remainingThumbs = ["orphan.empty.light.webp", "other.empty.light.webp"];
   assert.deepEqual(readdirSync(join(target, "shots")).sort(), remainingShots);
@@ -181,9 +184,11 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   await assert.rejects(run(opts), /manifest.json is missing or unreadable/);
   assert.deepEqual(readdirSync(join(target, "shots")).sort(), remainingShots);
   assert.deepEqual(readdirSync(join(target, "thumbs")).sort(), remainingThumbs);
-  writeFileSync(manifest, JSON.stringify({ shots: { "other.empty.light.png": shots["other.empty.light.png"] } }));
+  writeFileSync(manifest, JSON.stringify({ shots: remaining }));
   config.surfaces = config.surfaces.filter(({ id }) => id === "broken");
   writeFileSync(join(projectDir, "atlas.json"), JSON.stringify(config));
+  await run({ ...opts, filter: parseFilter({ area: "other" }) });
+  assert.deepEqual(readdirSync(join(target, "shots")), ["orphan.empty.light.png"]);
   await run({ ...opts, filter: parseFilter() });
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), []);
   assert.deepEqual(readdirSync(join(target, "shots")), []);
