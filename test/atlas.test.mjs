@@ -13,7 +13,7 @@ import { buildAppmap, validateAppmap } from "../lib/appmap.mjs";
 import { adapter, builtInRewrites, configErrors, DEFAULT_STATES, statesOf } from "../lib/config.mjs";
 import { jobs, parseFilter, sceneFor, shotName, surfaceErrors } from "../lib/registry.mjs";
 import { run } from "../lib/runner.mjs";
-import { migrateLegacy, targetFor } from "../lib/targets.mjs";
+import { locate, migrateLegacy, targetFor } from "../lib/targets.mjs";
 import { clockShift, fill, pick, shiftTimes } from "../lib/scene.mjs";
 import { fillCommand } from "../lib/world.mjs";
 
@@ -101,6 +101,13 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.notEqual(main, targetFor({ ...opts, projectDir: otherCheckout }));
   git("switch", "-c", "main\u00a0");
   assert.notEqual(main, targetFor(opts));
+  const originalCheckout = locate({ ...opts, trackCheckout: true });
+  git("switch", "-c", "switch-check");
+  git("switch", "main");
+  const returnedCheckout = locate({ ...opts, trackCheckout: true });
+  assert.equal(originalCheckout.target, returnedCheckout.target);
+  assert.equal(originalCheckout.rev, returnedCheckout.rev);
+  assert.notEqual(originalCheckout.checkoutStamp, returnedCheckout.checkoutStamp);
   git("switch", "-c", "master");
   assert.notEqual(main, targetFor(opts));
   git("switch", "-c", "a-b");
