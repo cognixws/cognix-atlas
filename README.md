@@ -93,7 +93,8 @@ Roadmap: [BACKLOG.md](BACKLOG.md). License: Apache-2.0.
 ### Moving pictures from 0.1.1
 
 Atlas 0.1.2 stores pictures under `.atlas-v2` within the configured pictures
-directory. Before the first capture into a new target, verify that the old
+directory. Targets use the canonical checkout path and the project ID, when
+provided. Before the first capture into a new target, verify that the old
 folder belongs to that project and checkout, then run:
 
 ```sh

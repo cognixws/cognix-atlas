@@ -39,8 +39,8 @@ async function main(argv) {
   const picturesRoot = resolve(flag(argv, "out") || join(dataDir, "pictures"));
   const project = flag(argv, "project");
   if (cmd === "migrate") {
-    if (!argv.includes("--confirm-legacy-owner")) throw new Error("verify ownership of the legacy folder and pass --confirm-legacy-owner");
-    console.log(migrateLegacy({ projectDir, project, picturesRoot }));
+    const confirmLegacyOwner = argv.includes("--confirm-legacy-owner");
+    console.log(migrateLegacy({ projectDir, project, picturesRoot, confirmLegacyOwner }));
     return 0;
   }
   const filter = parseFilter({ id: flag(argv, "id"), area: flag(argv, "area"), kind: flag(argv, "kind"), state: flag(argv, "state"), theme: flag(argv, "theme") });
