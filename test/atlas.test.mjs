@@ -267,8 +267,9 @@ test("runs prune failed, broken and owed pictures, and disk orphans", async (t) 
   const nestedThumbs = join(target, "thumbs", "archive");
   mkdirSync(nestedShots);
   mkdirSync(nestedThumbs);
-  writeFileSync(join(nestedShots, "old.empty.light.png"), "");
+  writeFileSync(join(nestedShots, "old.empty.light.PNG"), "");
   writeFileSync(join(nestedThumbs, "old.empty.light.webp"), "");
+  writeFileSync(join(target, "thumbs", "old.empty.light.WebP"), "");
   await run({ ...opts, filter: parseFilter() });
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(manifest)).shots), []);
   assert.deepEqual(readdirSync(join(target, "shots")), ["archive"]);
