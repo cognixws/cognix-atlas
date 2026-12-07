@@ -88,7 +88,7 @@ test("branch and project identities have separate folders; confirmed migration p
   const main = targetFor(opts);
   const unborn = join(opts.picturesRoot, "my-app", "branches", "detached-unknown");
   mkdirSync(unborn, { recursive: true });
-  writeFileSync(join(unborn, "manifest.json"), JSON.stringify({ shots: { one: { branch: "", rev: "" } } }));
+  writeFileSync(join(unborn, "manifest.json"), JSON.stringify({ shots: {} }));
   assert.throws(() => migrateLegacy({ ...opts, confirmLegacyOwner: undefined }), /verify ownership/);
   assert.ok(existsSync(unborn));
   assert.ok(!existsSync(main));
@@ -124,6 +124,7 @@ test("branch and project identities have separate folders; confirmed migration p
   assert.ok(existsSync(orphan));
   assert.ok(!existsSync(nested));
   rmSync(orphan);
+  assert.throws(() => migrateLegacy(opts), /references missing PNGs/);
   const picture = join(legacy, "shots", file);
   writeFileSync(picture, "wrong bytes");
   assert.throws(() => migrateLegacy(opts), /does not match its recorded digest/);
