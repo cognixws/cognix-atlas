@@ -4,6 +4,7 @@
 
 - Open Atlas from its workspace tab or an App map artifact. The Apps tile is removed.
 - Explain where to open Atlas when a workspace is needed.
+- Allow a trusted standalone CLI guard to refuse a capture before or after the shutter.
 
 ## 0.1.2
 

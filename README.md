@@ -82,6 +82,14 @@ node cli.mjs run <project folder> --out <pictures folder> [--id home,book] [--st
 node cli.mjs validate <appmap.json>
 ```
 
+An operator invoking the CLI may supply a trusted local module with
+`--capture-guard ./guard.mjs`. The module exports
+`prepareGuard({ projectDir, tmp })`, called after setup and before the first
+world. It returns an async check that receives the Playwright page, scene ID
+and theme before and after each in-memory screenshot. If either check throws,
+Atlas reports the scene failure and discards the screenshot. The CLI option
+runs local code as the caller and is for modules the operator trusts.
+
 ## Development
 
 ```bash
